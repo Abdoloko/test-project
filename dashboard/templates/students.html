@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Students{% endblock %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Students</h1>
+    <p class="page-subtitle">{{ students|length }} registered student(s)</p>
+  </div>
+  {% if current_user.role == 'admin' %}
+  <button class="btn btn-primary" onclick="toggleAddForm()">
+    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Add Student
+  </button>
+  {% endif %}
+</header>
+
+<!-- Add Student Form (hidden) -->
+{% if current_user.role == 'admin' %}
+<div class="card add-form hidden" id="addForm">
+  <h2 class="section-title" style="margin-bottom:1.25rem">Register New Student</h2>
+  <form method="POST" action="{{ url_for('main.add_student_form') }}">
+    <div class="form-row" style="margin-bottom:1rem">
+      <div class="form-group-light">
+        <label class="form-label-light" for="sName">Full Name *</label>
+        <div class="input-group">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <input type="text" id="sName" name="name" class="form-input-light" placeholder="e.g. Ahmed Benali" required/>
+        </div>
+      </div>
+      <div class="form-group-light">
+        <label class="form-label-light" for="sQr">QR Code / Student ID</label>
+        <div class="input-group">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/></svg>
+          <input type="text" id="sQr" name="qr_code" class="form-input-light" placeholder="e.g. STU007"/>
+        </div>
+      </div>
+    </div>
+    <!-- Phase 4: Department / Class level -->
+    <div class="form-row" style="margin-bottom:1rem">
+      <div class="form-group-light">
+        <label class="form-label-light" for="sDept">Department</label>
+        <select id="sDept" name="department" class="form-input-light">
+          <option value="">-- Select --</option>
+          <option>GI</option><option>SMI</option><option>SMA</option>
+          <option>INFO</option><option>MATHS</option><option>PHYS</option><option>Other</option>
+        </select>
+      </div>
+      <div class="form-group-light">
+        <label class="form-label-light" for="sClass">Class Level</label>
+        <input type="text" id="sClass" name="class_level" class="form-input-light" placeholder="e.g. GI1, GI2, SMI3"/>
+      </div>
+      <div class="form-group-light">
+        <label class="form-label-light" for="sYear">Academic Year</label>
+        <input type="number" id="sYear" name="year" class="form-input-light" placeholder="e.g. 2026" min="2020" max="2035"/>
+      </div>
+    </div>
+    <div style="display:flex;gap:.5rem">
+      <button type="submit" class="btn btn-primary">Save Student</button>
+      <button type="button" class="btn btn-secondary" onclick="toggleAddForm()">Cancel</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<!-- ── Filter Bar ───────────────────────────────────────────────────── -->
+<div class="card" style="padding:1rem 1.5rem;margin-bottom:1.25rem;display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap">
+  <div>
+    <label class="form-label-light" style="display:block;margin-bottom:.3rem">Search</label>
+    <input type="text" id="searchInput" class="form-input-light" placeholder="Name…" oninput="filterTable()" style="width:200px"/>
+  </div>
+  <div>
+    <label class="form-label-light" style="display:block;margin-bottom:.3rem">Department</label>
+    <select id="deptFilter" class="form-input-light" onchange="filterTable()" style="width:140px">
+      <option value="">All</option>
+      <option>GI</option><option>SMI</option><option>SMA</option>
+      <option>INFO</option><option>MATHS</option><option>PHYS</option>
+    </select>
+  </div>
+  <div>
+    <label class="form-label-light" style="display:block;margin-bottom:.3rem">Class Level</label>
+    <input type="text" id="classFilter" class="form-input-light" placeholder="e.g. GI2" oninput="filterTable()" style="width:120px"/>
+  </div>
+  <button class="btn btn-ghost" onclick="clearFilters()">Clear</button>
+</div>
+
+<!-- Students Table -->
+<div class="card">
+  <div style="padding:1.5rem 1.5rem 0">
+    <div class="section-header">
+      <h2 class="section-title">All Students</h2>
+      <p style="font-size:.8rem;color:var(--text-muted)">After adding a student, go to <strong>Settings → Retrain Model Now</strong> for instant AI update.</p>
+    </div>
+  </div>
+  <div class="table-wrapper">
+    <table class="data-table" id="studentsTable">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Student Name</th>
+          <th>Dept / Class</th>
+          <th>QR Code</th>
+          <th>Face Model</th>
+          <th>Registered</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr data-name="{{ s.name|lower }}" data-dept="{{ (s.department or '')|lower }}" data-class="{{ (s.class_level or '')|lower }}">
+          <td style="color:var(--text-muted);font-size:.78rem;font-variant-numeric:tabular-nums">#{{ s.id }}</td>
+          <td>
+            <div class="name-cell">
+              <div class="avatar sm">{{ s.name[0]|upper if s.name else '?' }}</div>
+              <span style="font-weight:500">{{ s.name }}</span>
+            </div>
+          </td>
+          <td>
+            {% if s.department or s.class_level %}
+              <span class="badge badge-late" style="margin-right:.25rem">{{ s.department or '—' }}</span>
+              <span style="font-size:.78rem;color:var(--text-muted)">{{ s.class_level or '' }}</span>
+            {% else %}
+              <span style="color:var(--text-muted);font-size:.8rem">Not set</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if s.qr_code %}
+              <code style="background:#F1F5F9;padding:2px 8px;border-radius:4px;font-size:.78rem">{{ s.qr_code }}</code>
+            {% else %}
+              <span style="color:var(--text-muted);font-size:.8rem">Not set</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge {% if s.face_encoding %}badge-present{% else %}badge-absent{% endif %}">
+              {% if s.face_encoding %}✓ Trained{% else %}Not trained{% endif %}
+            </span>
+          </td>
+          <td style="color:var(--text-secondary);font-size:.85rem">{{ s.created_at[:10] if s.created_at else '—' }}</td>
+          <td>
+            <div style="display:flex;gap:.4rem">
+              <a href="{{ url_for('main.attendance') }}?name={{ s.name|urlencode }}"
+                 class="btn btn-ghost" style="padding:.3rem .7rem;font-size:.75rem">Records</a>
+              {% if current_user.role == 'admin' %}
+              <form method="POST" action="{{ url_for('main.delete_student', student_id=s.id) }}"
+                    onsubmit="return confirm('Delete {{ s.name }}?')">
+                <button type="submit" class="btn btn-danger" style="padding:.3rem .7rem;font-size:.75rem">Delete</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty-state">
+          <svg width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--text-muted);margin:0 auto 1rem" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+          <p>No students registered yet.</p>
+          <p style="color:var(--text-muted);font-size:.8rem;margin-top:.25rem">Click "Add Student" to get started.</p>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleAddForm() {
+    const f = document.getElementById('addForm');
+    f.classList.toggle('hidden');
+    if (!f.classList.contains('hidden')) { document.getElementById('sName').focus(); }
+  }
+
+  function filterTable() {
+    const name  = document.getElementById('searchInput').value.toLowerCase();
+    const dept  = document.getElementById('deptFilter').value.toLowerCase();
+    const cls   = document.getElementById('classFilter').value.toLowerCase();
+    document.querySelectorAll('#studentsTable tbody tr[data-name]').forEach(row => {
+      const n = row.dataset.name  || '';
+      const d = row.dataset.dept  || '';
+      const c = row.dataset.class || '';
+      const show = n.includes(name) && d.includes(dept) && c.includes(cls);
+      row.style.display = show ? '' : 'none';
+    });
+  }
+
+  function clearFilters() {
+    document.getElementById('searchInput').value  = '';
+    document.getElementById('deptFilter').value   = '';
+    document.getElementById('classFilter').value  = '';
+    filterTable();
+  }
+</script>
+{% endblock %}

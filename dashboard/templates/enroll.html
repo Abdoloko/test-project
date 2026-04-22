@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Face Enrollment{% endblock %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Face Enrollment</h1>
+    <p class="page-subtitle">Upload student photos and train the AI recognition model — no command line needed</p>
+  </div>
+  <div class="header-actions">
+    <span class="badge badge-present" id="trainedBadge">
+      {{ students | selectattr('face_encoding') | list | length }} / {{ students | length }} Trained
+    </span>
+  </div>
+</header>
+
+<div class="enroll-grid">
+
+  <!-- ── LEFT: Upload panel ─────────────────────────────────────── -->
+  <div style="display:flex;flex-direction:column;gap:1.25rem">
+
+    <div class="card" style="padding:1.5rem">
+      <h2 class="section-title" style="margin-bottom:1.25rem">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;margin-right:.4rem;vertical-align:middle"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Upload Photos
+      </h2>
+
+      <!-- Student name field -->
+      <div style="margin-bottom:1.1rem">
+        <label class="form-label-light" for="enrollName">Student Name *</label>
+        <div class="input-group" style="margin-top:.4rem">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <input type="text" id="enrollName" class="form-input-light"
+                 list="studentNamesList" autocomplete="off"
+                 placeholder="Enter or select student name"/>
+          <datalist id="studentNamesList">
+            {% for s in students %}
+              <option value="{{ s.name }}">
+            {% endfor %}
+          </datalist>
+        </div>
+      </div>
+
+      <!-- Drop Zone -->
+      <div id="dropZone" class="drop-zone" onclick="document.getElementById('photoInput').click()">
+        <svg width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.4"
+             viewBox="0 0 24 24" style="color:var(--text-muted);margin-bottom:.9rem">
+          <path d="M14.5 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V7.5L14.5 2z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/>
+          <line x1="9" y1="15" x2="15" y2="15"/>
+        </svg>
+        <p style="font-weight:600;color:var(--text-secondary);margin-bottom:.3rem">Drop photos here or click to browse</p>
+        <p style="font-size:.78rem;color:var(--text-muted)">JPG, PNG, BMP · Multiple files allowed · More photos = better accuracy</p>
+        <input type="file" id="photoInput" accept="image/*" multiple style="display:none"/>
+      </div>
+
+      <!-- Preview grid -->
+      <div id="previewGrid" class="preview-grid" style="display:none"></div>
+
+      <!-- Upload button -->
+      <button id="uploadBtn" class="btn btn-primary btn-full" style="margin-top:1rem" onclick="uploadPhotos()" disabled>
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        Upload Photos
+      </button>
+
+      <div id="uploadStatus" class="status-banner hidden"></div>
+    </div>
+
+    <!-- Tips card -->
+    <div class="card" style="padding:1.25rem 1.5rem">
+      <h3 style="font-size:.85rem;font-weight:600;margin-bottom:.75rem;color:var(--text-secondary)">💡 Tips for best accuracy</h3>
+      <ul style="font-size:.8rem;color:var(--text-muted);display:flex;flex-direction:column;gap:.4rem;padding-left:1.1rem">
+        <li>Upload <strong>3–5 photos</strong> per student for better recognition</li>
+        <li>Use <strong>good lighting</strong> — avoid backlighting</li>
+        <li>Include photos at <strong>different angles</strong> (straight, slight left/right)</li>
+        <li>Face should be <strong>clearly visible</strong> and large in frame</li>
+        <li>After uploading, always click <strong>"Train AI Model"</strong></li>
+      </ul>
+    </div>
+
+  </div><!-- /left -->
+
+  <!-- ── RIGHT: Train + Students ───────────────────────────────── -->
+  <div style="display:flex;flex-direction:column;gap:1.25rem">
+
+    <!-- Train AI card -->
+    <div class="card" style="padding:1.5rem">
+      <h2 class="section-title" style="margin-bottom:.4rem">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;margin-right:.4rem;vertical-align:middle"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        Train AI Model
+      </h2>
+      <p style="font-size:.81rem;color:var(--text-muted);margin-bottom:1.25rem;line-height:1.55">
+        After uploading, click Train to re-encode all student faces. The camera will recognise them automatically.
+        <strong style="color:var(--text-secondary)"> Restart the camera stream</strong> after training.
+      </p>
+
+      <!-- Progress bar (hidden until training) -->
+      <div id="trainProgress" style="display:none;margin-bottom:1.1rem">
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+        </div>
+        <p id="trainMsg" style="font-size:.78rem;color:var(--text-secondary);margin-top:.5rem;font-style:italic">Initializing...</p>
+      </div>
+
+      <button id="trainBtn" class="btn btn-primary btn-full" onclick="startTraining()">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Train AI Model
+      </button>
+
+      <div id="trainResult" class="status-banner hidden" style="margin-top:.9rem"></div>
+    </div>
+
+    <!-- Enrolled students list -->
+    <div class="card" style="padding:1.5rem">
+      <div class="section-header" style="margin-bottom:.9rem">
+        <h2 class="section-title">Enrolled Students</h2>
+        <span style="font-size:.75rem;color:var(--text-muted)">{{ students|length }} total</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:.45rem;max-height:340px;overflow-y:auto">
+        {% for s in students %}
+        <div class="enrolled-row">
+          <div class="avatar sm">{{ s.name[0]|upper if s.name else '?' }}</div>
+          <span style="flex:1;font-size:.875rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ s.name }}</span>
+          <span class="badge {% if s.face_encoding %}badge-present{% else %}badge-absent{% endif %}" style="font-size:.68rem;flex-shrink:0">
+            {% if s.face_encoding %}✓ Trained{% else %}Pending{% endif %}
+          </span>
+        </div>
+        {% else %}
+        <p style="color:var(--text-muted);font-size:.85rem;text-align:center;padding:1.5rem 0">
+          No students yet. Add them from the Students page first.
+        </p>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div><!-- /right -->
+</div><!-- /enroll-grid -->
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // ── Drag & Drop wiring ───────────────────────────────────────────────────
+  const dropZone   = document.getElementById('dropZone');
+  const photoInput = document.getElementById('photoInput');
+  const uploadBtn  = document.getElementById('uploadBtn');
+  let   selectedFiles = [];
+
+  dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drop-active'); });
+  dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('drop-active'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drop-active');
+    handleFiles([...e.dataTransfer.files]);
+  });
+  photoInput.addEventListener('change', () => handleFiles([...photoInput.files]));
+
+  function handleFiles(files) {
+    const imgs = files.filter(f => f.type.startsWith('image/'));
+    selectedFiles = [...selectedFiles, ...imgs];
+    renderPreviews();
+    uploadBtn.disabled = selectedFiles.length === 0;
+  }
+
+  function renderPreviews() {
+    const grid = document.getElementById('previewGrid');
+    grid.innerHTML = '';
+    selectedFiles.forEach((f, i) => {
+      const url = URL.createObjectURL(f);
+      const div = document.createElement('div');
+      div.className = 'preview-item';
+      div.innerHTML = `
+        <img src="${url}" alt="${f.name}">
+        <button class="preview-remove" onclick="removeFile(${i})" title="Remove">✕</button>
+        <span class="preview-label">${f.name.length > 16 ? f.name.slice(0,14)+'…' : f.name}</span>`;
+      grid.appendChild(div);
+    });
+    grid.style.display = selectedFiles.length ? 'grid' : 'none';
+  }
+
+  function removeFile(idx) {
+    selectedFiles.splice(idx, 1);
+    renderPreviews();
+    uploadBtn.disabled = selectedFiles.length === 0;
+  }
+
+  // ── Upload ────────────────────────────────────────────────────────────────
+  async function uploadPhotos() {
+    const name = document.getElementById('enrollName').value.trim();
+    if (!name)                   { showBanner('uploadStatus', 'Please enter a student name.', false); return; }
+    if (!selectedFiles.length)   { showBanner('uploadStatus', 'Please select at least one photo.', false); return; }
+
+    uploadBtn.disabled   = true;
+    uploadBtn.innerHTML  = '<span class="btn-loader"></span> Uploading…';
+
+    const fd = new FormData();
+    fd.append('name', name);
+    selectedFiles.forEach(f => fd.append('photos', f));
+
+    try {
+      const res  = await fetch('/enroll/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data.success) {
+        showBanner('uploadStatus', `✓ ${data.count} photo(s) saved for "${name}". Now click Train AI Model.`, true);
+        selectedFiles = [];
+        renderPreviews();
+      } else {
+        showBanner('uploadStatus', data.error || 'Upload failed.', false);
+      }
+    } catch {
+      showBanner('uploadStatus', 'Network error — check the server.', false);
+    } finally {
+      uploadBtn.disabled  = false;
+      uploadBtn.innerHTML = `<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Upload Photos`;
+    }
+  }
+
+  // ── Training ──────────────────────────────────────────────────────────────
+  async function startTraining() {
+    const btn = document.getElementById('trainBtn');
+    btn.disabled    = true;
+    btn.innerHTML   = '<span class="btn-loader"></span> Starting…';
+    document.getElementById('trainProgress').style.display = 'block';
+    document.getElementById('trainResult').classList.add('hidden');
+    animateProgress();
+
+    try {
+      const res  = await fetch('/enroll/train', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        pollTrainingStatus();
+      } else {
+        stopProgress();
+        showBanner('trainResult', data.error || 'Could not start training.', false);
+        resetTrainBtn();
+      }
+    } catch {
+      stopProgress();
+      showBanner('trainResult', 'Network error.', false);
+      resetTrainBtn();
+    }
+  }
+
+  let _progIv  = null;
+  let _progVal = 0;
+
+  function animateProgress() {
+    clearInterval(_progIv);
+    _progVal = 0;
+    const fill = document.getElementById('progressFill');
+    _progIv = setInterval(() => {
+      _progVal = Math.min(_progVal + Math.random() * 9, 88);
+      fill.style.width = _progVal + '%';
+    }, 400);
+  }
+
+  function stopProgress() {
+    clearInterval(_progIv);
+    document.getElementById('trainProgress').style.display = 'none';
+  }
+
+  function pollTrainingStatus() {
+    const iv = setInterval(async () => {
+      try {
+        const res  = await fetch('/enroll/train/status');
+        const data = await res.json();
+        document.getElementById('trainMsg').textContent = data.message || '';
+        if (!data.running) {
+          clearInterval(iv);
+          document.getElementById('progressFill').style.width = '100%';
+          setTimeout(() => {
+            stopProgress();
+            showBanner('trainResult', data.message, data.success);
+            resetTrainBtn();
+            if (data.success) setTimeout(() => location.reload(), 1800);
+          }, 500);
+        }
+      } catch { clearInterval(iv); stopProgress(); resetTrainBtn(); }
+    }, 1500);
+  }
+
+  function resetTrainBtn() {
+    const btn = document.getElementById('trainBtn');
+    btn.disabled   = false;
+    btn.innerHTML  = `<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg> Train AI Model`;
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function showBanner(id, msg, ok) {
+    const el = document.getElementById(id);
+    el.classList.remove('hidden');
+    el.className = 'status-banner ' + (ok ? 'status-ok' : 'status-err');
+    el.textContent = msg;
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+{% block title %}Security Alerts{% endblock %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Security Alerts</h1>
+    <p class="page-subtitle">History of unknown person detections — manage each alert's status</p>
+  </div>
+  <div class="header-actions">
+    <span class="badge badge-absent" style="font-size:.875rem;padding:.4rem 1rem">{{ alerts|length }} Total Alerts</span>
+  </div>
+</header>
+
+<!-- ── Photo Gallery ──────────────────────────────────────────────────────── -->
+<div class="card" style="padding:1.5rem;margin-bottom:1.25rem">
+  <div class="section-header" style="margin-bottom:1rem">
+    <h2 class="section-title">📸 Unknown Persons Gallery</h2>
+    <div style="display:flex;gap:.5rem;align-items:center">
+      <span id="galleryTotal" style="font-size:.78rem;color:var(--text-muted)"></span>
+      <button class="btn btn-ghost" style="padding:.3rem .75rem;font-size:.78rem" id="prevBtn" onclick="loadGallery(currentPage-1)">‹ Prev</button>
+      <button class="btn btn-ghost" style="padding:.3rem .75rem;font-size:.78rem" id="nextBtn" onclick="loadGallery(currentPage+1)">Next ›</button>
+    </div>
+  </div>
+  <div id="photoGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.85rem">
+    <div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--text-muted)">Loading photos…</div>
+  </div>
+</div>
+
+<!-- Live alerts panel -->
+<div class="card alert-strip" id="liveAlertsPanel" style="{% if not alerts %}display:none{% endif %};border-left-color:#7C3AED">
+  <div class="section-header" style="margin-bottom:.85rem">
+    <h2 class="section-title" style="color:#7C3AED">
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:inline;margin-right:.4rem;vertical-align:middle" viewBox="0 0 24 24">
+        <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      Live Alerts
+    </h2>
+    <span style="font-size:.78rem;color:var(--text-muted)" id="liveAlertCount">Monitoring...</span>
+  </div>
+  <div id="liveAlertsList"></div>
+</div>
+
+<!-- Alert history table -->
+<div class="card">
+  <div style="padding:1.5rem 1.5rem 0">
+    <div class="section-header">
+      <h2 class="section-title">Full Alert History</h2>
+      <div style="display:flex;align-items:center;gap:.5rem">
+        <!-- Filter pills -->
+        <button class="filter-pill active" onclick="filterAlerts('all', this)">All</button>
+        <button class="filter-pill" onclick="filterAlerts('new', this)">New</button>
+        <button class="filter-pill" onclick="filterAlerts('resolved', this)">Resolved</button>
+        <button class="filter-pill" onclick="filterAlerts('false_positive', this)">False Positive</button>
+      </div>
+    </div>
+  </div>
+  <div class="table-wrapper">
+    <table class="data-table" id="alertsTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Date</th>
+          <th>Time</th>
+          <th>Camera</th>
+          <th>Confidence</th>
+          <th>Snapshot</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in alerts %}
+        <tr id="alert-row-{{ a.id }}" data-status="{{ a.status or 'new' }}">
+          <td style="color:var(--text-muted);font-size:.78rem">{{ a.id }}</td>
+          <td style="font-variant-numeric:tabular-nums">{{ a.date }}</td>
+          <td style="font-weight:500;font-variant-numeric:tabular-nums">{{ a.time }}</td>
+          <td style="color:var(--text-secondary)">Cam {{ a.camera_id }}</td>
+          <td>
+            {% if a.confidence and a.confidence > 0 %}
+              <span class="conf-bar-wrapper">
+                <span class="conf-bar" style="width:{{ (a.confidence * 100)|int }}%"></span>
+                <span class="conf-label">{{ "%.0f"|format(a.confidence * 100) }}%</span>
+              </span>
+            {% else %}
+              <span style="color:var(--text-muted);font-size:.8rem">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if a.snapshot %}
+              <button class="view-snap-btn btn btn-ghost" data-snap="{{ a.snapshot }}" style="padding:.25rem .65rem;font-size:.75rem">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                View
+              </button>
+            {% else %}
+              <span style="color:var(--text-muted);font-size:.8rem">No photo</span>
+            {% endif %}
+          </td>
+          <td id="status-badge-{{ a.id }}">
+            {% if (a.status or 'new') == 'resolved' %}
+              <span class="badge badge-present" style="font-size:.68rem">✓ Resolved</span>
+            {% elif (a.status or 'new') == 'false_positive' %}
+              <span class="badge badge-unknown" style="font-size:.68rem">✗ False Positive</span>
+            {% else %}
+              <span class="badge badge-absent" style="font-size:.68rem">⚡ New</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="alert-actions" id="actions-{{ a.id }}">
+              {% if (a.status or 'new') != 'resolved' %}
+              <button class="btn-action btn-action-resolve" onclick="setStatus({{ a.id }}, 'resolved')" title="Mark Resolved">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                Resolve
+              </button>
+              {% endif %}
+              {% if (a.status or 'new') != 'false_positive' %}
+              <button class="btn-action btn-action-fp" onclick="setStatus({{ a.id }}, 'false_positive')" title="Mark False Positive">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                False Positive
+              </button>
+              {% endif %}
+              {% if (a.status or 'new') != 'new' %}
+              <button class="btn-action btn-action-reopen" onclick="setStatus({{ a.id }}, 'new')" title="Re-open as New">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+                Re-open
+              </button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty-state">
+          <svg width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--text-muted);margin:0 auto 1rem" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          <p>No security alerts on record.</p>
+          <p style="color:var(--text-muted);font-size:.8rem;margin-top:.25rem">The system is monitoring. Alerts will appear here automatically.</p>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# Jinja macro for status badge #}
+{% macro status_badge(st) %}
+  {% if st == 'resolved' %}
+    <span class="badge badge-present" style="font-size:.68rem">✓ Resolved</span>
+  {% elif st == 'false_positive' %}
+    <span class="badge badge-unknown" style="font-size:.68rem">✗ False Positive</span>
+  {% else %}
+    <span class="badge badge-absent" style="font-size:.68rem">⚡ New</span>
+  {% endif %}
+{% endmacro %}
+{% endblock %}
+
+{% block scripts %}
+<!-- Snapshot modal -->
+<div class="modal-overlay hidden" id="snapshotModal" onclick="closeModal()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">&#10005;</button>
+    <img id="snapshotImg" src="" alt="Alert Snapshot" class="snapshot-img"/>
+  </div>
+</div>
+
+<script>
+  // ── Live socket alerts ────────────────────────────────────────────────────
+  const socket = io();
+  let liveCount = 0;
+  socket.on('alert_unknown', function(d) {
+    liveCount++;
+    const panel = document.getElementById('liveAlertsPanel');
+    panel.style.display = '';
+    document.getElementById('liveAlertCount').textContent = `${liveCount} new alert(s) this session`;
+    const img = d.snapshot
+      ? `<img class="alert-thumb" src="/snapshots/${getFilename(d.snapshot)}" alt="Unknown">`
+      : `<div class="alert-no-img">&#128100;</div>`;
+    const el = document.createElement('div');
+    el.className = 'alert-entry';
+    el.innerHTML = `${img}
+      <div class="alert-info-text" style="flex:1">
+        <strong>Unknown Person Detected</strong>
+        <small>Camera ${d.camera_id} &middot; ${d.time} &middot; Live</small>
+      </div>
+      <span class="alert-pill">NEW</span>`;
+    document.getElementById('liveAlertsList').insertBefore(el, document.getElementById('liveAlertsList').firstChild);
+  });
+
+  // ── Alert status update ───────────────────────────────────────────────────
+  async function setStatus(alertId, status) {
+    const row = document.getElementById(`alert-row-${alertId}`);
+    if (row) row.style.opacity = '0.5';
+
+    try {
+      const res  = await fetch(`/api/alert/${alertId}/status`, {
+        method:  'POST',
+        headers: {'Content-Type': 'application/json'},
+        body:    JSON.stringify({status}),
+      });
+      const data = await res.json();
+      if (data.success) {
+        updateRowUI(alertId, status);
+      } else {
+        alert('Error: ' + (data.error || 'Could not update status'));
+        if (row) row.style.opacity = '1';
+      }
+    } catch {
+      alert('Network error — check the server.');
+      if (row) row.style.opacity = '1';
+    }
+  }
+
+  function updateRowUI(alertId, status) {
+    const row = document.getElementById(`alert-row-${alertId}`);
+    if (!row) return;
+    row.style.opacity = '1';
+    row.dataset.status = status;
+
+    // Update badge
+    const badgeMap = {
+      resolved:       '<span class="badge badge-present" style="font-size:.68rem">✓ Resolved</span>',
+      false_positive: '<span class="badge badge-unknown" style="font-size:.68rem">✗ False Positive</span>',
+      new:            '<span class="badge badge-absent"  style="font-size:.68rem">⚡ New</span>',
+    };
+    const badgeCell = document.getElementById(`status-badge-${alertId}`);
+    if (badgeCell) badgeCell.innerHTML = badgeMap[status] || badgeMap['new'];
+
+    // Update action buttons
+    const actionsDiv = document.getElementById(`actions-${alertId}`);
+    if (actionsDiv) {
+      let html = '';
+      if (status !== 'resolved')
+        html += `<button class="btn-action btn-action-resolve" onclick="setStatus(${alertId}, 'resolved')">
+                   <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                   Resolve</button>`;
+      if (status !== 'false_positive')
+        html += `<button class="btn-action btn-action-fp" onclick="setStatus(${alertId}, 'false_positive')">
+                   <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                   False Positive</button>`;
+      if (status !== 'new')
+        html += `<button class="btn-action btn-action-reopen" onclick="setStatus(${alertId}, 'new')">
+                   <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+                   Re-open</button>`;
+      actionsDiv.innerHTML = html;
+    }
+
+    // Update filter visibility
+    applyCurrentFilter();
+  }
+
+  // ── Filter pills ─────────────────────────────────────────────────────────
+  let _currentFilter = 'all';
+  function filterAlerts(status, btn) {
+    _currentFilter = status;
+    document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    applyCurrentFilter();
+  }
+
+  function applyCurrentFilter() {
+    document.querySelectorAll('#alertsTable tbody tr[data-status]').forEach(row => {
+      row.style.display = (_currentFilter === 'all' || row.dataset.status === _currentFilter) ? '' : 'none';
+    });
+  }
+
+  // ── Snapshot modal ────────────────────────────────────────────────────────
+  document.querySelectorAll('.view-snap-btn').forEach(btn => {
+    btn.addEventListener('click', () => showSnapshot(btn.dataset.snap));
+  });
+
+  function getFilename(p) { return String(p || '').replace(/\\/g, '/').split('/').pop(); }
+  function showSnapshot(path) {
+    document.getElementById('snapshotImg').src = '/snapshots/' + getFilename(path);
+    document.getElementById('snapshotModal').classList.remove('hidden');
+  }
+  function closeModal() { document.getElementById('snapshotModal').classList.add('hidden'); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  // ── Unknown Persons Photo Gallery ─────────────────────────────────────────
+  let currentPage = 1;
+  let totalItems  = 0;
+
+  async function loadGallery(page) {
+    if (page < 1) return;
+    const res  = await fetch(`/api/unknown_gallery?page=${page}`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    totalItems  = data.total;
+    currentPage = data.page;
+    const grid  = document.getElementById('photoGallery');
+    const total = document.getElementById('galleryTotal');
+    const prevB = document.getElementById('prevBtn');
+    const nextB = document.getElementById('nextBtn');
+
+    total.textContent = `${totalItems} photo(s) on disk`;
+    prevB.disabled = currentPage <= 1;
+    nextB.disabled = currentPage * data.per_page >= totalItems;
+
+    if (!data.items.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--text-muted)">No snapshots on disk yet. Snapshots are saved when the camera detects an unknown person.</div>';
+      return;
+    }
+
+    grid.innerHTML = data.items.map(item => {
+      const conf     = Math.round((item.confidence || 0) * 100);
+      const confColor = conf < 50 ? 'var(--absent)' : conf < 70 ? 'var(--late)' : 'var(--text-muted)';
+      const status   = item.status || 'new';
+      const statusBadge = status === 'resolved'
+        ? '<span class="badge badge-present" style="font-size:.62rem">✓ Resolved</span>'
+        : status === 'false_positive'
+          ? '<span class="badge badge-unknown" style="font-size:.62rem">✗ FP</span>'
+          : '<span class="badge badge-absent" style="font-size:.62rem">⚡ New</span>';
+
+      return `
+        <div style="border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--bg-card);transition:box-shadow .15s" onmouseover="this.style.boxShadow='var(--shadow-md)'" onmouseout="this.style.boxShadow=''">
+          <div style="position:relative;aspect-ratio:1;overflow:hidden;background:#0F172A;cursor:pointer" onclick="showSnapshot('/snapshots/${item.filename}')">
+            <img src="/snapshots/${esc(item.filename)}" alt="Unknown"
+                 style="width:100%;height:100%;object-fit:cover"
+                 onerror="this.parentElement.innerHTML='<div style=\\'display:flex;align-items:center;justify-content:center;height:100%;font-size:2rem\\'>👤</div>'">
+            <div style="position:absolute;top:6px;right:6px">${statusBadge}</div>
+          </div>
+          <div style="padding:.55rem .65rem">
+            <div style="font-size:.72rem;color:var(--text-muted)">${item.date} ${item.time}</div>
+            <div style="font-size:.72rem;color:var(--text-muted)">Cam ${item.camera_id} · <span style="color:${confColor};font-weight:600">${conf}%</span></div>
+            ${status === 'new' ? `<button onclick="galleryResolve(${item.id}, this)" class="btn btn-ghost" style="margin-top:.4rem;padding:.2rem .55rem;font-size:.68rem;width:100%">✓ Resolve</button>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function galleryResolve(id, btn) {
+    btn.disabled = true; btn.textContent = '…';
+    await fetch(`/api/alert/${id}/status`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({status:'resolved'})
+    });
+    loadGallery(currentPage);
+  }
+
+  function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // Load gallery on page open
+  loadGallery(1);
+</script>
+{% endblock %}

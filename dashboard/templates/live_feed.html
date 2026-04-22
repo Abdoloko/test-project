@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Live Camera{% endblock %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Live Camera Feed</h1>
+    <p class="page-subtitle">Real-time AI detection stream</p>
+  </div>
+  <div class="header-actions">
+    <span class="live-badge connecting" id="feedStatus">CONNECTING...</span>
+    <select class="form-input-light" id="cameraSelect" style="width:auto" onchange="switchCamera(this.value)">
+      {% for cam_id in available_cameras %}
+        <option value="{{ cam_id }}">Camera {{ cam_id }}</option>
+      {% endfor %}
+      {% if not available_cameras %}
+        <option value="0">Camera 0 (default)</option>
+      {% endif %}
+    </select>
+  </div>
+</header>
+
+<div class="feed-layout">
+  <!-- Video stream -->
+  <div class="card feed-box">
+    <div class="feed-container" id="feedContainer">
+      <img id="videoFeed"
+           src="{{ url_for('main.video_feed', camera_id=0) }}"
+           alt="Live camera feed"
+           class="video-stream"
+           onload="onFeedLoad()"
+           onerror="onFeedError()"/>
+      <div class="feed-overlay" id="feedOverlay">
+        <div class="feed-placeholder">
+          <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          <p>Camera feed loading...</p>
+          <p style="font-size:.78rem;color:var(--text-muted)">Make sure run.py is running</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detection log -->
+  <div class="card feed-sidebar">
+    <div class="section-header">
+      <h2 class="section-title">Detection Log</h2>
+      <button class="btn btn-ghost" style="padding:.3rem .6rem;font-size:.75rem" onclick="clearLog()">Clear</button>
+    </div>
+    <div class="event-log" id="eventLog">
+      <div style="color:var(--text-muted);font-size:.82rem;padding:.5rem 0">Waiting for detections...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Manual Mark -->
+<div class="card manual-mark">
+  <h2 class="section-title" style="margin-bottom:1.25rem">Manual Attendance Entry</h2>
+  <div class="form-row">
+    <div class="form-group-light">
+      <label class="form-label-light" for="markName">Student Name</label>
+      <div class="input-group">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <input type="text" id="markName" class="form-input-light" placeholder="Enter student name..."/>
+      </div>
+    </div>
+    <div class="form-group-light">
+      <label class="form-label-light" for="markCam">Camera ID</label>
+      <input type="number" id="markCam" class="form-input-light" value="0" min="0" max="9"/>
+    </div>
+    <div style="display:flex;align-items:flex-end">
+      <button class="btn btn-primary" onclick="manualMark()" id="markBtn">Mark Attendance</button>
+    </div>
+  </div>
+  <div id="markResult" style="margin-top:.85rem"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const feedEl    = document.getElementById('videoFeed');
+const overlayEl = document.getElementById('feedOverlay');
+const statusEl  = document.getElementById('feedStatus');
+const logEl     = document.getElementById('eventLog');
+
+function onFeedLoad()  {
+  overlayEl.style.display='none';
+  statusEl.textContent='● LIVE';
+  statusEl.className='live-badge live';
+}
+function onFeedError() {
+  overlayEl.style.display='flex';
+  statusEl.textContent='● OFFLINE';
+  statusEl.className='live-badge offline';
+}
+function switchCamera(id) {
+  feedEl.src='/video_feed?camera_id='+id;
+  overlayEl.style.display='flex';
+  statusEl.textContent='CONNECTING...';
+  statusEl.className='live-badge connecting';
+}
+
+function addLog(name, status, camera_id) {
+  logEl.querySelector('div[style]')?.remove();
+  const d = document.createElement('div');
+  d.className = 'log-entry fade-in';
+  const camText = camera_id !== undefined ? ` (Cam ${camera_id})` : '';
+  d.innerHTML = `
+    <span class="log-time">${new Date().toLocaleTimeString()}</span>
+    <span class="log-name">${esc(name)}${camText}</span>
+    <span class="badge badge-${(status||'').toLowerCase()}">${esc(status)}</span>`;
+  logEl.insertBefore(d, logEl.firstChild);
+  if (logEl.children.length > 50) logEl.removeChild(logEl.lastChild);
+}
+function clearLog() {
+  logEl.innerHTML = '<div style="color:var(--text-muted);font-size:.82rem;padding:.5rem 0">Log cleared...</div>';
+}
+
+const socket = io();
+
+// ── Real-time AI events via WebSocket ──────────────────────────────
+socket.on('attendance_update', function(data) {
+  addLog(data.name, data.status, data.camera_id);
+});
+
+socket.on('alert_unknown', function(data) {
+  addLog("Unknown Face", "UNKNOWN", data.camera_id);
+});
+
+socket.on('alert_uncertain', function(data) {
+  addLog(data.name, "UNCERTAIN", data.camera_id);
+});
+
+async function manualMark() {
+  const name = document.getElementById('markName').value.trim();
+  const cam  = parseInt(document.getElementById('markCam').value)||0;
+  const res  = document.getElementById('markResult');
+  const btn  = document.getElementById('markBtn');
+  if (!name) { res.innerHTML='<div class="alert alert-warning">Please enter a student name.</div>'; return; }
+  btn.disabled=true; btn.textContent='Marking...';
+  try {
+    const resp = await fetch('/api/mark', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name,camera_id:cam})});
+    const data = await resp.json();
+    if (resp.ok) {
+      res.innerHTML=`<div class="alert alert-success">${esc(name)} marked as <strong>${esc(data.status)}</strong></div>`;
+      addLog(name, data.status);
+      document.getElementById('markName').value='';
+    } else {
+      res.innerHTML=`<div class="alert alert-danger">${esc(data.error||'Error')}</div>`;
+    }
+  } catch(e) {
+    res.innerHTML=`<div class="alert alert-danger">Request failed: ${e.message}</div>`;
+  } finally {
+    btn.disabled=false; btn.textContent='Mark Attendance';
+  }
+}
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+{% endblock %}

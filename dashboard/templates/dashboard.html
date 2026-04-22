@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-subtitle">Attendance overview · {{ today }}</p>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-secondary" id="soundBtn" onclick="toggleSound()">🔔 Alerts On</button>
+    <a href="{{ url_for('main.export') }}" class="btn btn-primary">
+      <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+      Export Excel
+    </a>
+  </div>
+</header>
+
+<!-- ── KPI Cards ──────────────────────────────────────────────── -->
+<section class="stats-grid">
+  <div class="card stat-card stat-present">
+    <div class="stat-top">
+      <div>
+        <p class="stat-label">Total Present Today</p>
+        <h2 class="stat-value" id="val-present" style="color:var(--present)">{{ stats.present }}</h2>
+      </div>
+      <div class="stat-icon-box" style="background:var(--present-bg)">
+        <svg width="20" height="20" fill="none" stroke="var(--present)" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </div>
+    </div>
+    <div><span class="stat-trend trend-up">↑ Today</span><span class="stat-trend-caption">Auto-detected by AI</span></div>
+  </div>
+
+  <div class="card stat-card stat-late">
+    <div class="stat-top">
+      <div>
+        <p class="stat-label">Late Arrivals Today</p>
+        <h2 class="stat-value" id="val-late" style="color:var(--late)">{{ stats.late }}</h2>
+      </div>
+      <div class="stat-icon-box" style="background:var(--late-bg)">
+        <svg width="20" height="20" fill="none" stroke="var(--late)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </div>
+    </div>
+    <div><span class="stat-trend trend-neutral">Past cut-off</span><span class="stat-trend-caption">After scheduled time</span></div>
+  </div>
+
+  <div class="card stat-card stat-absent">
+    <div class="stat-top">
+      <div>
+        <p class="stat-label">Absent Today</p>
+        <h2 class="stat-value" id="val-absent" style="color:var(--absent)">{{ stats.absent }}</h2>
+      </div>
+      <div class="stat-icon-box" style="background:var(--absent-bg)">
+        <svg width="20" height="20" fill="none" stroke="var(--absent)" stroke-width="2" viewBox="0 0 24 24"><path d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </div>
+    </div>
+    <div><span class="stat-trend {% if stats.absent > 0 %}trend-down{% else %}trend-up{% endif %}">{{ stats.absent }} / {{ stats.total }}</span><span class="stat-trend-caption">Total registered</span></div>
+  </div>
+
+  <div class="card stat-card stat-alert">
+    <div class="stat-top">
+      <div>
+        <p class="stat-label">Security Alerts</p>
+        <h2 class="stat-value" id="val-alerts" style="color:#7C3AED">{{ stats.unknown }}</h2>
+      </div>
+      <div class="stat-icon-box" style="background:#EDE9FE">
+        <svg width="20" height="20" fill="none" stroke="#7C3AED" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </div>
+    </div>
+    <div><span class="stat-trend trend-down" style="background:#EDE9FE;color:#7C3AED">Unknown faces today</span></div>
+  </div>
+</section>
+
+<!-- ── Attendance Rate Progress + Weekly Chart ──────────────────── -->
+<div style="display:grid;grid-template-columns:1fr 1.6fr;gap:1.25rem;">
+  <!-- Progress -->
+  <div class="card" style="padding:1.5rem">
+    <div class="section-header" style="margin-bottom:1rem">
+      <h2 class="section-title">Attendance Rate</h2>
+      <span style="font-size:1.3rem;font-weight:700;color:var(--present)" id="pctVal">
+        {% if stats.total > 0 %}{{ ((stats.present + stats.late) / stats.total * 100) | round(1) }}%{% else %}0%{% endif %}
+      </span>
+    </div>
+    <!-- Stacked bar -->
+    <div style="height:12px;background:#F1F5F9;border-radius:99px;overflow:hidden;display:flex;margin-bottom:1rem">
+      <div id="barPresent" style="height:100%;background:var(--present);border-radius:99px 0 0 99px;transition:width .8s ease;width:{% if stats.total > 0 %}{{ (stats.present/stats.total*100)|round(1) }}{% else %}0{% endif %}%"></div>
+      <div id="barLate" style="height:100%;background:var(--late);transition:width .8s ease;width:{% if stats.total > 0 %}{{ (stats.late/stats.total*100)|round(1) }}{% else %}0{% endif %}%"></div>
+    </div>
+    <div style="display:flex;gap:1.25rem;font-size:.78rem;color:var(--text-secondary)">
+      <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--present);margin-right:.4rem;vertical-align:middle"></span>Present</span>
+      <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--late);margin-right:.4rem;vertical-align:middle"></span>Late</span>
+      <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#E2E8F0;margin-right:.4rem;vertical-align:middle"></span>Absent</span>
+    </div>
+
+    <!-- Mini stats below bar -->
+    <div style="margin-top:1.25rem;display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+      <div style="background:#F8FAFC;padding:.75rem;border-radius:8px;border:1px solid var(--border)">
+        <p style="font-size:.72rem;color:var(--text-muted);margin-bottom:.2rem">Students Total</p>
+        <p style="font-size:1.2rem;font-weight:700" id="val-total">{{ stats.total }}</p>
+      </div>
+      <div style="background:#F8FAFC;padding:.75rem;border-radius:8px;border:1px solid var(--border)">
+        <p style="font-size:.72rem;color:var(--text-muted);margin-bottom:.2rem">Unknown Today</p>
+        <p style="font-size:1.2rem;font-weight:700;color:#7C3AED" id="val-alerts2">{{ stats.unknown }}</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weekly Chart -->
+  <div class="card chart-wrapper">
+    <div class="section-header" style="margin-bottom:1rem">
+      <h2 class="section-title">Weekly Overview</h2>
+      <span style="font-size:.78rem;color:var(--text-muted)">Last 7 days</span>
+    </div>
+    <div class="chart-canvas-container">
+      <canvas id="weeklyChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ── Security Alerts Strip ──────────────────────────────────────── -->
+<div class="card alert-strip" id="alertsPanel">
+  <div class="section-header" style="margin-bottom:.85rem">
+    <h2 class="section-title" style="color:var(--absent);display:flex;align-items:center;gap:.5rem">
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      Live Security Alerts
+      <span id="alertCount" style="font-size:.75rem;font-weight:400;color:var(--text-muted)">(monitoring...)</span>
+    </h2>
+    <div style="display:flex;gap:.5rem">
+      <a href="{{ url_for('main.alerts_page') }}" class="btn btn-secondary" style="font-size:.78rem;padding:.4rem .85rem">History</a>
+      <button class="btn btn-ghost" style="font-size:.78rem;padding:.4rem .85rem" onclick="clearAlerts()">Clear</button>
+    </div>
+  </div>
+  <div id="alertsList">
+    <p style="color:var(--text-muted);font-size:.85rem;padding:.5rem 0">No unknown persons detected yet. Camera is monitoring.</p>
+  </div>
+</div>
+
+<!-- ── Live Attendance Table ──────────────────────────────────────── -->
+<div class="card">
+  <div style="padding:1.5rem 1.5rem 0">
+    <div class="section-header">
+      <h2 class="section-title">
+        Live Attendance Feed
+        <span id="liveCount" style="font-size:.78rem;font-weight:400;color:var(--text-muted);margin-left:.5rem"></span>
+      </h2>
+      <a href="{{ url_for('main.attendance') }}" class="btn btn-primary" style="font-size:.82rem">View All Records</a>
+    </div>
+  </div>
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Student</th>
+          <th>Clock-In</th>
+          <th>Camera</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="recentBody">
+        {% for r in recent %}
+        <tr>
+          <td>
+            <div class="name-cell">
+              <div class="avatar sm">{{ r.name[0]|upper if r.name else '?' }}</div>
+              <div>
+                <span style="font-weight:500">{{ r.name }}</span>
+                <span class="name-sub">ID #{{ r.student_id }}</span>
+              </div>
+            </div>
+          </td>
+          <td style="font-variant-numeric:tabular-nums;font-weight:500">{{ r.time }}</td>
+          <td style="color:var(--text-secondary)">Cam {{ r.camera_id }}</td>
+          <td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="empty-state">Waiting for detection events…</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const socket = io();
+let soundEnabled = true;
+let alertCount   = 0;
+
+// ── Audio beep ──────────────────────────────────────────────────────
+function beep() {
+  try {
+    const ctx  = new (window.AudioContext || window.webkitAudioContext)();
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = 700; osc.type = 'sine';
+    gain.gain.setValueAtTime(.25, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .45);
+    osc.start(ctx.currentTime); osc.stop(ctx.currentTime + .45);
+  } catch(e) {}
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  document.getElementById('soundBtn').innerHTML = soundEnabled ? '🔔 Alerts On' : '🔕 Alerts Off';
+}
+
+// ── Real-time attendance ────────────────────────────────────────────
+socket.on('attendance_update', function(d) {
+  const tbody = document.getElementById('recentBody');
+  document.querySelector('.empty-state')?.closest('tr')?.remove();
+  const row = document.createElement('tr');
+  row.style.animation = 'fadeUp .35s ease';
+  row.innerHTML = `
+    <td><div class="name-cell">
+      <div class="avatar sm">${(d.name||'?')[0].toUpperCase()}</div>
+      <div><span style="font-weight:500">${esc(d.name)}</span><span class="name-sub">Live</span></div>
+    </div></td>
+    <td style="font-variant-numeric:tabular-nums;font-weight:500">${d.time}</td>
+    <td style="color:var(--text-secondary)">Cam ${d.camera_id}</td>
+    <td><span class="badge badge-${(d.status||'').toLowerCase()}">${esc(d.status)}</span></td>`;
+  tbody.insertBefore(row, tbody.firstChild);
+  while (tbody.rows.length > 10) tbody.deleteRow(tbody.rows.length - 1);
+  document.getElementById('liveCount').textContent = `(updated ${d.time})`;
+  refreshStats();
+});
+
+// ── Unknown person alert ────────────────────────────────────────────
+socket.on('alert_unknown', function(d) {
+  alertCount++;
+  document.getElementById('alertCount').textContent = `(${alertCount} alert${alertCount > 1 ? 's' : ''})`;
+  const list = document.getElementById('alertsList');
+  list.querySelector('p')?.remove();
+  const img = d.snapshot
+    ? `<img class="alert-thumb" src="/snapshots/${d.snapshot}" alt="Unknown">`
+    : `<div class="alert-no-img">&#128100;</div>`;
+  const el = document.createElement('div');
+  el.className = 'alert-entry';
+  el.innerHTML = `${img}
+    <div class="alert-info-text" style="flex:1">
+      <strong>Unknown Person Detected</strong>
+      <small>Camera ${d.camera_id} &middot; ${d.time}</small>
+    </div>
+    <span class="alert-pill">ALERT</span>`;
+  list.insertBefore(el, list.firstChild);
+  while (list.children.length > 5) list.removeChild(list.lastChild);
+  if (soundEnabled) beep();
+});
+
+function clearAlerts() {
+  alertCount = 0;
+  document.getElementById('alertCount').textContent = '(cleared)';
+  document.getElementById('alertsList').innerHTML = '<p style="color:var(--text-muted);font-size:.85rem;padding:.5rem 0">Cleared. Camera is monitoring.</p>';
+}
+
+// ── Stats refresh ───────────────────────────────────────────────────
+function refreshStats() {
+  fetch('/api/stats').then(r => r.json()).then(s => {
+    const anim = (id, v) => { const el = document.getElementById(id); if(el) animateCounter(el, v); };
+    anim('val-present', s.present);
+    anim('val-late',    s.late);
+    anim('val-absent',  s.absent);
+    anim('val-total',   s.total);
+    anim('val-alerts',  s.unknown);
+    anim('val-alerts2', s.unknown);
+    if (s.total > 0) {
+      document.getElementById('barPresent').style.width = (s.present/s.total*100).toFixed(1) + '%';
+      document.getElementById('barLate').style.width    = (s.late/s.total*100).toFixed(1)    + '%';
+      document.getElementById('pctVal').textContent     = ((s.present+s.late)/s.total*100).toFixed(1) + '%';
+    }
+  }).catch(()=>{});
+}
+setInterval(refreshStats, 20000);
+
+// ── Weekly chart ────────────────────────────────────────────────────
+fetch('/api/weekly_stats').then(r => r.json()).then(data => {
+  const ctx = document.getElementById('weeklyChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.labels,
+      datasets: [
+        { label:'Present', data:data.present, backgroundColor:'#059669', borderRadius:4, borderSkipped:false },
+        { label:'Late',    data:data.late,    backgroundColor:'#D97706', borderRadius:4, borderSkipped:false },
+        { label:'Absent',  data:data.absent,  backgroundColor:'#E2E8F0', borderRadius:4, borderSkipped:false },
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins: { legend:{ position:'top', labels:{ boxWidth:10, font:{size:11}, padding:16 }}, tooltip:{ mode:'index' } },
+      scales: {
+        x: { stacked:true, grid:{display:false}, ticks:{font:{size:11}} },
+        y: { stacked:true, beginAtZero:true, grid:{color:'#F1F5F9'}, ticks:{font:{size:11}, stepSize:1} }
+      }
+    }
+  });
+}).catch(()=>{});
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+{% endblock %}

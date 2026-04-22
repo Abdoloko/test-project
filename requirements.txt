@@ -1,0 +1,14 @@
+flask
+flask-socketio
+flask-login
+opencv-python
+opencv-contrib-python
+numpy
+mediapipe
+bcrypt
+Pillow
+requests
+deepface
+tf-keras
+openpyxl
+reportlab
